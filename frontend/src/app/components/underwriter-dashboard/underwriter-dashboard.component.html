@@ -1,0 +1,241 @@
+<div class="underwriter-container">
+  
+  <!-- Top Bar & Queue Filter -->
+  <div class="dashboard-header glass-panel">
+    <div class="header-title">
+      <h2>⚖️ Senior Underwriter Command Center</h2>
+      <p class="subtitle">Human-in-the-Loop Review, ECOA Compliance Audit & Final Approval Gate</p>
+    </div>
+
+    <div class="filter-pills">
+      <button 
+        class="pill-btn" 
+        [class.active]="selectedFilter === 'ALL'" 
+        (click)="onFilterChange('ALL')">
+        All Cases
+      </button>
+      <button 
+        class="pill-btn" 
+        [class.active]="selectedFilter === 'ESCALATED_UNDERWRITING'" 
+        (click)="onFilterChange('ESCALATED_UNDERWRITING')">
+        🚨 Escalated Queue
+      </button>
+      <button 
+        class="pill-btn" 
+        [class.active]="selectedFilter === 'AUTO_CLEARED'" 
+        (click)="onFilterChange('AUTO_CLEARED')">
+        ✨ Auto-Cleared Queue
+      </button>
+      <button 
+        class="pill-btn" 
+        [class.active]="selectedFilter === 'APPROVED'" 
+        (click)="onFilterChange('APPROVED')">
+        ✅ Approved
+      </button>
+      <button 
+        class="pill-btn" 
+        [class.active]="selectedFilter === 'REJECTED'" 
+        (click)="onFilterChange('REJECTED')">
+        ❌ Rejected
+      </button>
+    </div>
+  </div>
+
+  <!-- Messages -->
+  <div class="alert alert-danger" *ngIf="errorMsg">
+    <span>⚠️ {{ errorMsg }}</span>
+  </div>
+  <div class="alert alert-success" *ngIf="successMsg">
+    <span>✅ {{ successMsg }}</span>
+  </div>
+
+  <!-- Main Grid: Left Queue List, Right Deep Dive Case File -->
+  <div class="main-layout">
+    <!-- Queue Sidebar -->
+    <div class="queue-panel glass-panel">
+      <div class="queue-header">
+        <h4>Application Queue ({{ queue.length }})</h4>
+      </div>
+
+      <div class="queue-list" *ngIf="!loadingQueue">
+        <div 
+          *ngFor="let item of queue" 
+          class="queue-card" 
+          [class.active]="selectedApp?.id === item.id"
+          (click)="selectApplication(item.id)">
+          <div class="card-top">
+            <span class="app-id">Case #{{ item.id }}</span>
+            <span class="status-tag" [ngClass]="item.status">{{ item.status }}</span>
+          </div>
+
+          <div class="applicant-name">{{ item.applicant_name }}</div>
+          <div class="product-info">{{ item.product_title }} • ${{ item.requested_amount | number }}</div>
+
+          <div class="metrics-row">
+            <span>DTI: <strong>{{ item.calculated_dti ? (item.calculated_dti + '%') : 'N/A' }}</strong></span>
+            <span>Credit: <strong>{{ item.credit_score || 'N/A' }}</strong></span>
+            <span>Risk: <strong>{{ item.risk_score !== undefined ? (item.risk_score + '/100') : 'N/A' }}</strong></span>
+          </div>
+        </div>
+
+        <div *ngIf="queue.length === 0" class="empty-state">
+          No applications found matching filter.
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Detailed Case View -->
+    <div class="case-panel glass-panel" *ngIf="selectedApp">
+      
+      <!-- Header Banner -->
+      <div class="case-header-banner">
+        <div class="applicant-details">
+          <h3>Application #{{ selectedApp.id }} — {{ selectedApp.user.full_name }}</h3>
+          <span class="email">📧 {{ selectedApp.user.email }} | 📞 {{ selectedApp.user.phone || 'N/A' }}</span>
+        </div>
+        <div class="status-badge-lg" [ngClass]="selectedApp.status">
+          {{ selectedApp.status }}
+        </div>
+      </div>
+
+      <!-- Financial Metrics Summary -->
+      <div class="case-metrics-bar">
+        <div class="metric">
+          <span class="lbl">Product</span>
+          <span class="val">{{ selectedApp.product.title }}</span>
+        </div>
+        <div class="metric">
+          <span class="lbl">Requested Loan</span>
+          <span class="val">${{ selectedApp.requested_amount | number }} ({{ selectedApp.tenor_months }} mos)</span>
+        </div>
+        <div class="metric">
+          <span class="lbl">Calculated DTI Ratio</span>
+          <span class="val" [class.danger]="(selectedApp.calculated_dti || 0) > selectedApp.product.max_dti_ratio">
+            {{ selectedApp.calculated_dti }}%
+          </span>
+        </div>
+        <div class="metric">
+          <span class="lbl">Credit Bureau Score</span>
+          <span class="val" [class.success]="(selectedApp.credit_score || 0) >= selectedApp.product.min_credit_score">
+            {{ selectedApp.credit_score }}
+          </span>
+        </div>
+      </div>
+
+      <!-- Stated vs Verified Income Reconciliation -->
+      <div class="section-block">
+        <h5>📊 Income Reconciliation (Stated vs. Gemini OCR Verified)</h5>
+        <div class="reconcile-table-wrapper">
+          <table class="reconcile-table">
+            <thead>
+              <tr>
+                <th>Factor</th>
+                <th>Stated (Applicant)</th>
+                <th>Verified (Agent OCR)</th>
+                <th>Variance / Flag</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Monthly Gross Income</td>
+                <td>${{ selectedApp.stated_monthly_income | number:'1.2-2' }}</td>
+                <td>${{ selectedApp.verified_monthly_income | number:'1.2-2' }}</td>
+                <td>
+                  <span 
+                    class="badge" 
+                    [class.success]="(selectedApp.verified_monthly_income || 0) >= selectedApp.stated_monthly_income * 0.85"
+                    [class.danger]="(selectedApp.verified_monthly_income || 0) < selectedApp.stated_monthly_income * 0.85">
+                    {{ (selectedApp.verified_monthly_income || 0) >= selectedApp.stated_monthly_income * 0.85 ? 'MATCH' : 'INCOME DISCREPANCY' }}
+                  </span>
+                </td>
+              </tr>
+              <tr>
+                <td>Monthly Debt Obligations</td>
+                <td>${{ selectedApp.stated_monthly_debts | number:'1.2-2' }}</td>
+                <td>Verified via Credit Bureau</td>
+                <td><span class="badge success">CONFIRMED</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Agent ECOA Rationale -->
+      <div class="section-block">
+        <h5>🤖 Gemini Agent Pre-Assessment Rationale</h5>
+        <div class="ai-rationale-box">
+          <p>{{ selectedApp.pre_score_rationale }}</p>
+          <div *ngIf="selectedApp.adverse_action_reason" class="adverse-box">
+            <strong>Adverse Action Rationale:</strong> {{ selectedApp.adverse_action_reason }}
+          </div>
+        </div>
+      </div>
+
+      <!-- Human Underwriter Decision Panel -->
+      <div class="section-block decision-action-panel">
+        <h5>✍️ Human Underwriter Sign-off Gate</h5>
+        <div class="decision-form">
+          <div class="radio-group">
+            <label class="radio-label">
+              <input type="radio" name="decision" value="APPROVED" [(ngModel)]="decisionType">
+              <span class="radio-text approve">✅ Finalize Approval</span>
+            </label>
+            <label class="radio-label">
+              <input type="radio" name="decision" value="REJECTED" [(ngModel)]="decisionType">
+              <span class="radio-text reject">❌ Finalize Rejection</span>
+            </label>
+          </div>
+
+          <div class="form-group">
+            <label for="rationale">Underwriter Written Rationale</label>
+            <textarea 
+              id="rationale" 
+              [(ngModel)]="decisionRationale" 
+              rows="3" 
+              class="form-control" 
+              placeholder="Enter official decision notes...">
+            </textarea>
+          </div>
+
+          <div class="form-group" *ngIf="decisionType === 'REJECTED'">
+            <label for="adverse">ECOA Adverse Action Notice Statement</label>
+            <textarea 
+              id="adverse" 
+              [(ngModel)]="adverseNotice" 
+              rows="2" 
+              class="form-control" 
+              placeholder="Formal reason sent to applicant...">
+            </textarea>
+          </div>
+
+          <button 
+            type="button" 
+            class="btn btn-block" 
+            [class.btn-success]="decisionType === 'APPROVED'"
+            [class.btn-danger]="decisionType === 'REJECTED'"
+            [disabled]="submittingDecision" 
+            (click)="submitDecision()">
+            <span *ngIf="!submittingDecision">Execute {{ decisionType }} Sign-off &rarr;</span>
+            <span *ngIf="submittingDecision">Recording Decision...</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Immutable Audit Log Sequence -->
+      <div class="section-block">
+        <h5>📜 Complete Agent Audit Log Sequence</h5>
+        <div class="audit-list">
+          <div *ngFor="let audit of selectedApp.audit_logs" class="audit-card">
+            <div class="audit-top">
+              <span class="tool">{{ audit.tool_name }}</span>
+              <span class="event">{{ audit.event_type }}</span>
+              <span class="time">{{ audit.created_at | date:'shortTime' }}</span>
+            </div>
+            <div class="summary">{{ audit.summary }}</div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>

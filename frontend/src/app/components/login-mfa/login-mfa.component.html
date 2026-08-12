@@ -1,0 +1,104 @@
+<div class="login-container">
+  <div class="login-card glass-panel">
+    <!-- Header -->
+    <div class="card-header text-center">
+      <div class="logo-badge">
+        <span class="shield-icon">🛡️</span>
+        <span class="brand-text">FinVault Agentic AI</span>
+      </div>
+      <h2>Secure Loan Portal Access</h2>
+      <p class="subtitle">Multi-Factor Authentication Enabled Underwriting Platform</p>
+    </div>
+
+    <!-- Quick Demo Role Switcher -->
+    <div class="demo-role-selector" *ngIf="step === 'LOGIN'">
+      <span class="label">Quick Demo Login:</span>
+      <div class="btn-group">
+        <button 
+          type="button" 
+          class="role-btn" 
+          [class.active]="email === 'applicant@bank.com'"
+          (click)="selectDemoUser('APPLICANT')">
+          👤 Demo Applicant
+        </button>
+        <button 
+          type="button" 
+          class="role-btn" 
+          [class.active]="email === 'underwriter@bank.com'"
+          (click)="selectDemoUser('UNDERWRITER')">
+          ⚖️ Senior Underwriter
+        </button>
+      </div>
+    </div>
+
+    <!-- Error Alert -->
+    <div class="alert alert-danger" *ngIf="errorMessage">
+      <span>⚠️ {{ errorMessage }}</span>
+    </div>
+
+    <!-- Step 1: Login Form -->
+    <form *ngIf="step === 'LOGIN'" (ngSubmit)="onLogin()" class="form-content">
+      <div class="form-group">
+        <label for="email">Work / Personal Email</label>
+        <input 
+          type="email" 
+          id="email" 
+          name="email" 
+          [(ngModel)]="email" 
+          class="form-control" 
+          placeholder="name@example.com" 
+          required>
+      </div>
+
+      <div class="form-group">
+        <label for="password">Password</label>
+        <input 
+          type="password" 
+          id="password" 
+          name="password" 
+          [(ngModel)]="password" 
+          class="form-control" 
+          placeholder="••••••••" 
+          required>
+      </div>
+
+      <button type="submit" class="btn btn-primary btn-block" [disabled]="loading">
+        <span *ngIf="!loading">Authenticate & Send MFA Code &rarr;</span>
+        <span *ngIf="loading" class="spinner">Verifying Credentials...</span>
+      </button>
+    </form>
+
+    <!-- Step 2: MFA OTP Form -->
+    <form *ngIf="step === 'MFA'" (ngSubmit)="onVerifyMfa()" class="form-content mfa-step">
+      <div class="mfa-info-banner">
+        <div class="otp-badge">📲 2FA Code</div>
+        <p>{{ mfaPromptMessage }}</p>
+      </div>
+
+      <div class="form-group text-center">
+        <label for="mfaCode">Enter 6-Digit Verification Code</label>
+        <input 
+          type="text" 
+          id="mfaCode" 
+          name="mfaCode" 
+          [(ngModel)]="mfaCode" 
+          class="form-control otp-input" 
+          maxlength="6" 
+          placeholder="123456" 
+          required>
+        <small class="help-text">Demo code default: <strong>123456</strong></small>
+      </div>
+
+      <div class="mfa-actions">
+        <button type="submit" class="btn btn-success btn-block" [disabled]="loading">
+          <span *ngIf="!loading">🔒 Verify OTP & Enter System</span>
+          <span *ngIf="loading">Validating MFA Token...</span>
+        </button>
+        
+        <button type="button" class="btn btn-link" (click)="backToLogin()">
+          &larr; Back to Login
+        </button>
+      </div>
+    </form>
+  </div>
+</div>

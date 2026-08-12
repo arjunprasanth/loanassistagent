@@ -1,0 +1,28 @@
+<div class="dashboard-container">
+  <div *ngIf="loading" class="loading-state glass-panel">
+    <div class="spinner"></div>
+    <p>Agents are researching and generating content...</p>
+  </div>
+
+  <div *ngIf="data && !loading" class="results-grid">
+    <div class="glass-panel result-card">
+      <h3>🚙 Car Research Info</h3>
+      <div class="markdown-body content-scroll">{{ data.car_info }}</div>
+    </div>
+
+    <div class="glass-panel result-card">
+      <h3>📱 Social Media Copy</h3>
+      <div class="markdown-body content-scroll">{{ data.social_media_copy }}</div>
+    </div>
+
+    <div class="glass-panel result-card">
+      <h3>✉️ Email Campaign</h3>
+      <div class="markdown-body content-scroll">{{ data.email_copy }}</div>
+    </div>
+
+    <div class="glass-panel result-card full-width">
+      <h3>🌐 Landing Page Copy</h3>
+      <div class="markdown-body content-scroll">{{ data.web_copy }}</div>
+    </div>
+  </div>
+</div>

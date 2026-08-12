@@ -1,0 +1,67 @@
+<div class="app-shell">
+  
+  <!-- Global Top Navigation Header -->
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand">
+        <span class="brand-icon">🏦</span>
+        <div class="brand-titles">
+          <h1>FinVault Agentic AI</h1>
+          <span class="sub">Underwriting & Loan Application Assistant</span>
+        </div>
+      </div>
+
+      <!-- User Nav & Persona Switcher -->
+      <div class="user-nav" *ngIf="currentUser">
+        <div class="tab-switcher">
+          <button 
+            class="tab-btn" 
+            [class.active]="activeTab === 'INTAKE'" 
+            (click)="switchTab('INTAKE')">
+            📋 Applicant Studio
+          </button>
+          <button 
+            class="tab-btn" 
+            [class.active]="activeTab === 'UNDERWRITER'" 
+            (click)="switchTab('UNDERWRITER')">
+            ⚖️ Underwriter Queue
+          </button>
+        </div>
+
+        <div class="user-pill">
+          <span class="user-name">{{ currentUser.full_name }}</span>
+          <span class="role-badge" [class.underwriter]="currentUser.role === 'UNDERWRITER'">
+            {{ currentUser.role }}
+          </span>
+          <span class="mfa-badge">🔒 2FA Active</span>
+        </div>
+
+        <button type="button" class="btn-logout" (click)="logout()">
+          Logout 🚪
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main View Area -->
+  <main class="app-content">
+    <!-- Unauthenticated: Login & MFA Screen -->
+    <app-login-mfa 
+      *ngIf="!currentUser" 
+      (loginSuccess)="onLoginSuccess($event)">
+    </app-login-mfa>
+
+    <!-- Authenticated Views -->
+    <ng-container *ngIf="currentUser">
+      <app-applicant-intake 
+        *ngIf="activeTab === 'INTAKE'" 
+        [currentUser]="currentUser">
+      </app-applicant-intake>
+
+      <app-underwriter-dashboard 
+        *ngIf="activeTab === 'UNDERWRITER'" 
+        [currentUser]="currentUser">
+      </app-underwriter-dashboard>
+    </ng-container>
+  </main>
+</div>

@@ -1,0 +1,364 @@
+<div class="intake-container">
+  
+  <!-- Alert Banner -->
+  <div class="alert alert-danger" *ngIf="errorMsg">
+    <span>⚠️ {{ errorMsg }}</span>
+  </div>
+  <div class="alert alert-success" *ngIf="successMsg && !errorMsg">
+    <span>✅ {{ successMsg }}</span>
+  </div>
+
+  <!-- STEP 1: Loan Product Selection -->
+  <section class="section-card glass-panel">
+    <div class="section-header">
+      <span class="step-badge">Step 1</span>
+      <h3>Select Loan Product</h3>
+    </div>
+    
+    <div class="products-grid">
+      <div 
+        *ngFor="let p of products" 
+        class="product-card" 
+        [class.selected]="selectedProduct?.id === p.id"
+        (click)="selectProduct(p)">
+        <div class="product-badge">{{ p.category }}</div>
+        <h4>{{ p.title }}</h4>
+        <div class="product-rate">
+          <span class="apr">{{ p.apr }}%</span> <span class="label">APR</span>
+        </div>
+        <p class="desc">{{ p.description }}</p>
+        
+        <div class="product-limits">
+          <span>Range: ${{ p.min_amount | number }} - ${{ p.max_amount | number }}</span>
+          <span>Max DTI: {{ p.max_dti_ratio }}% | Min Score: {{ p.min_credit_score }}</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- STEP 2: Application Parameters & Configurator -->
+  <section class="section-card glass-panel" *ngIf="selectedProduct">
+    <div class="section-header">
+      <span class="step-badge">Step 2</span>
+      <h3>Loan Parameters & Income Declaration</h3>
+    </div>
+
+    <div class="configurator-grid">
+      <div class="config-col">
+        <div class="form-group">
+          <label>Requested Loan Amount (${{ requestedAmount | number }})</label>
+          <input 
+            type="range" 
+            [min]="selectedProduct.min_amount" 
+            [max]="selectedProduct.max_amount" 
+            step="1000" 
+            [(ngModel)]="requestedAmount" 
+            class="range-slider">
+          <div class="slider-labels">
+            <span>${{ selectedProduct.min_amount | number }}</span>
+            <span>${{ selectedProduct.max_amount | number }}</span>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="tenor">Loan Tenor (Months)</label>
+          <select id="tenor" [(ngModel)]="tenorMonths" class="form-control">
+            <option [value]="12">12 Months (1 Year)</option>
+            <option [value]="24">24 Months (2 Years)</option>
+            <option [value]="36">36 Months (3 Years)</option>
+            <option [value]="48">48 Months (4 Years)</option>
+            <option [value]="60">60 Months (5 Years)</option>
+            <option *ngIf="selectedProduct.max_tenor_months >= 120" [value]="120">120 Months (10 Years)</option>
+            <option *ngIf="selectedProduct.max_tenor_months >= 360" [value]="360">360 Months (30 Years)</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="purpose">Loan Purpose / Remarks</label>
+          <input type="text" id="purpose" [(ngModel)]="loanPurpose" class="form-control" placeholder="e.g. Debt Consolidation">
+        </div>
+      </div>
+
+      <div class="config-col">
+        <div class="form-group">
+          <label for="statedIncome">Stated Gross Monthly Income ($)</label>
+          <input type="number" id="statedIncome" [(ngModel)]="statedIncome" class="form-control" placeholder="7500">
+        </div>
+
+        <div class="form-group">
+          <label for="statedDebts">Existing Monthly Debt Obligations ($)</label>
+          <input type="number" id="statedDebts" [(ngModel)]="statedDebts" class="form-control" placeholder="1200">
+        </div>
+
+        <!-- Calculated Summary Box -->
+        <div class="summary-box">
+          <div class="summary-item">
+            <span class="lbl">Estimated Monthly Payment:</span>
+            <span class="val highlight">${{ calculatedMonthlyEst | number:'1.2-2' }}/mo</span>
+          </div>
+          <div class="summary-item">
+            <span class="lbl">Projected Front-End DTI:</span>
+            <span class="val">{{ ((statedDebts + calculatedMonthlyEst) / statedIncome * 100) | number:'1.1-1' }}%</span>
+          </div>
+        </div>
+
+        <button 
+          *ngIf="!currentApplicationId" 
+          class="btn btn-primary btn-block" 
+          [disabled]="creatingApp" 
+          (click)="startApplication()">
+          <span *ngIf="!creatingApp">Initialize Application & Requirements &rarr;</span>
+          <span *ngIf="creatingApp">Initializing Case...</span>
+        </button>
+
+        <div *ngIf="currentApplicationId" class="app-active-badge">
+          ✅ Application Case #{{ currentApplicationId }} Active
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- STEP 3: Agent Document Collection & Real-Time Gemini OCR -->
+  <section class="section-card glass-panel" *ngIf="currentApplicationId">
+    <div class="section-header">
+      <span class="step-badge">Step 3</span>
+      <h3>Required Document Selection & Upload Feature</h3>
+    </div>
+
+    <!-- Mandatory Requirements Overview Pills -->
+    <div class="req-checklist-bar">
+      <span class="bar-title">Required Documents for {{ selectedProduct?.title }}:</span>
+      <div class="pills-container">
+        <span 
+          *ngFor="let r of requirements" 
+          class="req-pill"
+          [class.mandatory]="r.is_mandatory"
+          [class.uploaded]="uploadedDocTypes.has(r.doc_type)">
+          {{ uploadedDocTypes.has(r.doc_type) ? '✅' : '📌' }} {{ r.title }}
+        </span>
+      </div>
+    </div>
+
+    <!-- DOCUMENT UPLOAD FORM & DROPDOWN -->
+    <div class="upload-widget-card">
+      <div class="widget-header">
+        <span class="upload-icon">📤</span>
+        <h4>Document Upload Studio</h4>
+      </div>
+
+      <div class="upload-form-grid">
+        <!-- 1. Document Type Dropdown -->
+        <div class="form-group">
+          <label for="docDropdown">Select Required Document Type</label>
+          <select 
+            id="docDropdown" 
+            [(ngModel)]="selectedDocTypeToUpload" 
+            (change)="onDocTypeDropdownChange()" 
+            class="form-control select-lg">
+            <option *ngFor="let r of requirements" [value]="r.doc_type">
+              {{ r.title }} [{{ r.doc_type }}] - {{ r.is_mandatory ? 'Mandatory' : 'Optional' }}
+            </option>
+          </select>
+          <small class="help-desc" *ngIf="selectedDocTypeToUpload">
+            Description: {{ getRequirementTitle(selectedDocTypeToUpload) }}
+          </small>
+        </div>
+
+        <!-- 2. Document File / Content Input Area -->
+        <div class="form-group">
+          <label>Select Document File or Edit Content Payload</label>
+          <div class="file-picker-box">
+            <label class="btn-file-select">
+              📁 Browse Document File...
+              <input type="file" (change)="onFileSelected($event)" hidden>
+            </label>
+            <span class="file-name-display">
+              {{ selectedFile ? selectedFile.name : 'No file selected (will use default template text)' }}
+            </span>
+          </div>
+          
+          <div class="mock-text-editor">
+            <label for="mockText" class="sub-label">Document Text / OCR Preview Content:</label>
+            <textarea 
+              id="mockText" 
+              [(ngModel)]="customMockText" 
+              rows="3" 
+              class="form-control code-font" 
+              placeholder="Paste document text or paystub contents...">
+            </textarea>
+          </div>
+        </div>
+      </div>
+
+      <!-- Action Button -->
+      <div class="upload-action-row">
+        <button 
+          type="button" 
+          class="btn btn-upload-now" 
+          [disabled]="uploadingDoc || !selectedDocTypeToUpload" 
+          (click)="submitSelectedDocument()">
+          <span *ngIf="!uploadingDoc">🚀 Upload & Run Gemini OCR Analysis &rarr;</span>
+          <span *ngIf="uploadingDoc">Gemini Parsing Document...</span>
+        </button>
+
+        <button 
+          type="button" 
+          class="btn btn-demo-all" 
+          (click)="quickUpload('INCOME_STUB'); quickUpload('BANK_STATEMENT'); quickUpload('ID_PROOF')">
+          ⚡ Auto-Upload All Required Demo Docs
+        </button>
+      </div>
+    </div>
+
+    <!-- UPLOADED DOCUMENTS TABLE SUMMARY -->
+    <div class="uploaded-docs-summary" *ngIf="applicationDetail && applicationDetail.documents.length > 0">
+      <h5>Uploaded & Processed Documents ({{ applicationDetail.documents.length }})</h5>
+      <div class="docs-table-wrapper">
+        <table class="docs-table">
+          <thead>
+            <tr>
+              <th>Document Type</th>
+              <th>File Name</th>
+              <th>OCR Status</th>
+              <th>Extracted Financial Fields</th>
+              <th>Legibility Score</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let d of applicationDetail.documents">
+              <td><strong>{{ d.doc_type }}</strong></td>
+              <td>{{ d.file_name }}</td>
+              <td>
+                <span class="status-pill" [class.valid]="d.status === 'VALIDATED'">
+                  {{ d.status }}
+                </span>
+              </td>
+              <td>
+                <span *ngIf="d.extracted_data?.extracted_fields?.extracted_monthly_income">
+                  Verified Monthly Income: <strong>${{ d.extracted_data.extracted_fields.extracted_monthly_income | number:'1.2-2' }}</strong>
+                </span>
+                <span *ngIf="d.extracted_data?.extracted_fields?.employer_or_issuer">
+                  • Issuer: {{ d.extracted_data.extracted_fields.employer_or_issuer }}
+                </span>
+              </td>
+              <td>
+                <span class="score-badge" [class.high]="(d.extracted_data?.legibility_score || 0) >= 80">
+                  {{ d.extracted_data?.legibility_score || 100 }}%
+                </span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Agent Evaluation Action Trigger -->
+    <div class="agent-eval-trigger">
+      <button 
+        class="btn btn-accent btn-lg" 
+        [disabled]="evaluating || !isAllMandatoryUploaded" 
+        (click)="runAgentEvaluation()">
+        <span *ngIf="!evaluating">🤖 Run Agentic Pre-Scoring & Routing Engine &rarr;</span>
+        <span *ngIf="evaluating">Agent Orchestrator Running (Bureau Pull, DTI Check, ECOA Rationale)...</span>
+      </button>
+
+      <small *ngIf="!isAllMandatoryUploaded" class="warn-msg">
+        ⚠️ Please upload all mandatory documents to enable agent evaluation.
+      </small>
+    </div>
+  </section>
+
+  <!-- STEP 4: Agent Pre-Assessment Results & Audit Trail -->
+  <section class="section-card glass-panel" *ngIf="applicationDetail && applicationDetail.status !== 'DOCS_PENDING' && applicationDetail.status !== 'DRAFT'">
+    <div class="section-header">
+      <span class="step-badge">Step 4</span>
+      <h3>Agentic Pre-Assessment & Decision Rationale</h3>
+    </div>
+
+    <div class="assessment-dashboard">
+      <!-- Status Badge -->
+      <div class="status-banner" [ngClass]="applicationDetail.status">
+        <div class="banner-icon">
+          {{ applicationDetail.status === 'AUTO_CLEARED' ? '✨' : (applicationDetail.status === 'APPROVED' ? '🎉' : '⚖️') }}
+        </div>
+        <div class="banner-text">
+          <h4>Application Status: {{ applicationDetail.status }}</h4>
+          <p *ngIf="applicationDetail.status === 'AUTO_CLEARED'">
+            Auto-Cleared for expedited human sign-off. High creditworthiness and low risk profile verified.
+          </p>
+          <p *ngIf="applicationDetail.status === 'ESCALATED_UNDERWRITING'">
+            Escalated to Senior Underwriter for judgment-heavy review.
+          </p>
+          <p *ngIf="applicationDetail.status === 'APPROVED'">
+            Officially Approved by Underwriting Team.
+          </p>
+          <p *ngIf="applicationDetail.status === 'REJECTED'">
+            Application Decision Finalized (Adverse Action Notice Generated).
+          </p>
+        </div>
+      </div>
+
+      <!-- Financial Metrics Grid -->
+      <div class="metrics-grid">
+        <div class="metric-card">
+          <span class="label">Calculated DTI Ratio</span>
+          <span class="value" [class.danger]="(applicationDetail.calculated_dti || 0) > (selectedProduct?.max_dti_ratio || 40)">
+            {{ applicationDetail.calculated_dti }}%
+          </span>
+          <span class="sub">Max Threshold: {{ selectedProduct?.max_dti_ratio }}%</span>
+        </div>
+
+        <div class="metric-card">
+          <span class="label">Credit Bureau Score</span>
+          <span class="value" [class.success]="(applicationDetail.credit_score || 0) >= (selectedProduct?.min_credit_score || 640)">
+            {{ applicationDetail.credit_score }}
+          </span>
+          <span class="sub">Min Threshold: {{ selectedProduct?.min_credit_score }}</span>
+        </div>
+
+        <div class="metric-card">
+          <span class="label">Verified Monthly Income</span>
+          <span class="value">${{ applicationDetail.verified_monthly_income | number:'1.2-2' }}</span>
+          <span class="sub">Stated: ${{ applicationDetail.stated_monthly_income | number:'1.2-2' }}</span>
+        </div>
+
+        <div class="metric-card">
+          <span class="label">Risk Index Score</span>
+          <span class="value">{{ applicationDetail.risk_score }}/100</span>
+          <span class="sub">0 = Lowest Risk, 100 = Highest</span>
+        </div>
+      </div>
+
+      <!-- AI ECOA Rationale Box -->
+      <div class="rationale-box">
+        <div class="rationale-header">
+          <span>🤖 Gemini ECOA Pre-Score Explanation</span>
+        </div>
+        <p class="rationale-text">{{ applicationDetail.pre_score_rationale }}</p>
+        
+        <div class="adverse-notice" *ngIf="applicationDetail.adverse_action_reason">
+          <div class="notice-title">📋 Adverse Action Notice Rationale</div>
+          <p>{{ applicationDetail.adverse_action_reason }}</p>
+        </div>
+      </div>
+
+      <!-- Audit Log Timeline -->
+      <div class="audit-timeline">
+        <h4>Immutable Audit Log Trail (Agent Tool Calls & State Decisions)</h4>
+        <div class="timeline-items">
+          <div *ngFor="let log of applicationDetail.audit_logs" class="timeline-item">
+            <div class="time">{{ log.created_at | date:'mediumTime' }}</div>
+            <div class="content">
+              <div class="title-row">
+                <span class="tool-tag">{{ log.tool_name }}</span>
+                <span class="event-name">{{ log.event_type }}</span>
+              </div>
+              <p class="summary">{{ log.summary }}</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</div>

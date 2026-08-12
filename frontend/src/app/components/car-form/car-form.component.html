@@ -1,0 +1,30 @@
+<form (ngSubmit)="onSubmit()" class="form-container glass-panel">
+  <h2>Configure Vehicle</h2>
+  
+  <div class="form-group">
+    <label for="make">Make</label>
+    <select id="make" name="make" [(ngModel)]="selectedMake" (change)="onMakeChange()" required>
+      <option value="" disabled>Select Make</option>
+      <option *ngFor="let make of makes" [value]="make">{{ make }}</option>
+    </select>
+  </div>
+
+  <div class="form-group">
+    <label for="model">Model</label>
+    <select id="model" name="model" [(ngModel)]="selectedModel" [disabled]="!selectedMake" required>
+      <option value="" disabled>Select Model</option>
+      <option *ngFor="let model of availableModels" [value]="model">{{ model }}</option>
+    </select>
+  </div>
+
+  <div class="form-group">
+    <label for="year">Year</label>
+    <select id="year" name="year" [(ngModel)]="selectedYear" required>
+      <option *ngFor="let year of years" [value]="year">{{ year }}</option>
+    </select>
+  </div>
+
+  <button type="submit" [disabled]="!selectedMake || !selectedModel || !selectedYear" class="btn-primary">
+    Generate Marketing Materials
+  </button>
+</form>
